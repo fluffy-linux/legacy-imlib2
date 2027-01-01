@@ -1,5 +1,6 @@
 #include "common.h"
 
+#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,43 +8,45 @@
 #include "file.h"
 #include "strutils.h"
 
+/* With GLOB_PATHS (Fluffy's glibc) the matches come from its index */
+#ifdef GLOB_PATHS
+#define MODULE_GLOB_FLAGS (GLOB_PATHS | GLOB_ONLYDIR | GLOB_NOMAGIC)
+#else
+#define MODULE_GLOB_FLAGS (GLOB_ONLYDIR | GLOB_NOMAGIC)
+#endif
+
+/* The directories that are searched for modules: the environment's, or those
+ * given when imlib2 was built (PACKAGE_LIB_DIR).  A directory can have `*' for
+ * a component; every directory it matches is searched, so that modules can come
+ * from several packages. */
 static char   **
 _module_paths(const char *env, const char *mdir)
 {
     char          **ppaths, **pp;
     const char     *penv;
     char            buf[1024];
+    glob_t          dirs = { 0 };
 
+    /* `*' alone in the environment's list is the default */
     penv = getenv(env);
-    if (penv)
-    {
-        ppaths = __imlib_StrSplit(penv, ':');
-        if (!ppaths)
-            goto done;
-        for (pp = ppaths; *pp; pp++)
-        {
-            if (strcmp(*pp, "*") == 0)
-            {
-                /* Substitute default path */
-                free(*pp);
-                snprintf(buf, sizeof(buf), "%s/%s", PACKAGE_LIB_DIR, mdir);
-                *pp = strdup(buf);
-            }
-        }
-    }
-    else
-    {
-        /* Use default path */
-        ppaths = malloc(2 * sizeof(char *));
-        if (!ppaths)
-            goto done;
-        snprintf(buf, sizeof(buf), "%s/%s", PACKAGE_LIB_DIR, mdir);
-        ppaths[0] = strdup(buf);
-        ppaths[1] = NULL;
-    }
+    ppaths = __imlib_StrSplit(penv ? penv : "*", ':');
+    if (!ppaths)
+        return NULL;
 
-  done:
-    return ppaths;
+    for (pp = ppaths; *pp; pp++)
+    {
+        const char     *dir = *pp;
+
+        if (strcmp(dir, "*") == 0)
+        {
+            snprintf(buf, sizeof(buf), "%s/%s", PACKAGE_LIB_DIR, mdir);
+            dir = buf;
+        }
+        glob(dir, MODULE_GLOB_FLAGS | GLOB_APPEND, NULL, &dirs);
+    }
+    __imlib_StrSplitFree(ppaths);
+
+    return dirs.gl_pathv;
 }
 
 char          **

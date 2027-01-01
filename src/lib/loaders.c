@@ -343,11 +343,15 @@ __imlib_LookupKnownLoader(const char *format)
     l = NULL;
     if (kl)
     {
+        /* A loader that is known needn't be installed */
         dso = __imlib_ModuleFind(__imlib_PathToLoaders(), kl->dso);
-        l = __imlib_LookupLoaderByModulePath(dso);
-        if (!l)
-            l = __imlib_ProduceLoader(dso);
-        free(dso);
+        if (dso)
+        {
+            l = __imlib_LookupLoaderByModulePath(dso);
+            if (!l)
+                l = __imlib_ProduceLoader(dso);
+            free(dso);
+        }
     }
     DP("%s: '%s' -> '%s': %p\n", __func__, format, kl ? kl->dso : "-", l);
     return l;
